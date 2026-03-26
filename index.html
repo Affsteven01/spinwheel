@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lucky Wheel - ကံစမ်းမဲ</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Pyidaungsu:wght@400;700&display=swap');
+        
+        body {
+            font-family: 'Pyidaungsu', sans-serif;
+            background: radial-gradient(circle, #1a1a2e 0%, #16213e 100%);
+            overflow-x: hidden;
+            min-height: 100vh;
+            color: white;
+        }
+
+        .wheel-container {
+            position: relative;
+            width: 90vw;
+            max-width: 480px;
+            aspect-ratio: 1 / 1;
+            margin: 20px auto;
+            opacity: 0.3;
+            pointer-events: none;
+            transition: opacity 0.5s ease;
+        }
+
+        .wheel-active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        #wheelCanvas {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            border: 10px solid #ffd700;
+            box-shadow: 0 0 40px rgba(255, 215, 0, 0.4);
+            transition: transform 6s cubic-bezier(0.2, 0, 0.1, 1);
+        }
+
+        .spin-button {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 70px;
+            height: 70px;
+            background: radial-gradient(circle, #ffd700 0%, #b8860b 100%);
+            border: 4px solid #fff;
+            border-radius: 50%;
+            color: #000;
+            font-weight: 800;
+            cursor: pointer;
+            box-shadow: 0 0 20px rgba(0,0,0,0.6);
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.1rem;
+            transition: transform 0.1s;
+        }
+
+        .spin-button:active {
+            transform: translate(-50%, -50%) scale(0.9);
+        }
+
+        /* Pointer at 12 o'clock position */
+        .pointer {
+            position: absolute;
+            top: -15px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 0;
+            height: 0;
+            border-left: 20px solid transparent;
+            border-right: 20px solid transparent;
+            border-top: 40px solid #ff0000;
+            z-index: 30;
+            filter: drop-shadow(0 2px 5px rgba(0,0,0,0.5));
+        }
+
+        @keyframes slideDown {
+            0% { transform: translate(-50%, -200%); opacity: 0; }
+            100% { transform: translate(-50%, 0); opacity: 1; }
+        }
+
+        .result-popup {
+            position: fixed;
+            top: 20%;
+            left: 50%;
+            transform: translateX(-50%);
+            background: white;
+            padding: 30px;
+            border-radius: 25px;
+            box-shadow: 0 10px 60px rgba(0,0,0,0.8);
+            z-index: 100;
+            text-align: center;
+            display: none;
+            width: 85%;
+            max-width: 350px;
+            animation: slideDown 0.6s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        .overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.8);
+            display: none;
+            z-index: 90;
+        }
+
+        .code-box {
+            background: rgba(255, 255, 255, 0.1);
+            padding: 25px;
+            border-radius: 20px;
+            backdrop-filter: blur(15px);
+            border: 1px solid rgba(255, 215, 0, 0.3);
+            box-shadow: 0 8px 32px rgba(0,0,0,0.3);
+        }
+        
+        .loading-spinner {
+            border: 3px solid rgba(255,255,255,0.3);
+            border-radius: 50%;
+            border-top: 3px solid #ffd700;
+            width: 20px;
+            height: 20px;
+            animation: spin 1s linear infinite;
+            display: inline-block;
+            margin-right: 8px;
+            vertical-align: middle;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center p-4 min-h-screen">
+
+    <h1 class="text-3xl font-bold text-yellow-400 mb-8 mt-4 text-center">Lucky Wheel ကံစမ်းမဲ</h1>
+
+    <!-- Code Verification Section -->
+    <div id="codeSection" class="code-box w-full max-w-sm mb-6 text-center">
+        <h2 class="text-xl font-semibold text-yellow-300 mb-4">ကံစမ်းမဲ Code စစ်ဆေးရန်</h2>
+        <input type="text" id="couponCode" 
+               class="w-full p-3 rounded-lg bg-white text-black text-center font-bold text-xl mb-4 focus:ring-4 focus:ring-yellow-500 outline-none uppercase" 
+               placeholder="CODE12345">
+        <button id="verifyBtn" onclick="verifyCodeFromSheet()" 
+                class="w-full bg-yellow-500 hover:bg-yellow-400 text-black font-bold py-3 rounded-lg transition-all shadow-lg active:scale-95">
+            <span id="btnText">Code စစ်မည်</span>
+        </button>
+        <p id="codeError" class="text-red-400 font-medium mt-3 hidden"></p>
+    </div>
+
+    <!-- The Wheel Area -->
+    <div id="wheelWrapper" class="wheel-container">
+        <div class="pointer"></div>
+        <canvas id="wheelCanvas" width="500" height="500"></canvas>
+        <button id="spinBtn" class="spin-button">SPIN</button>
+    </div>
+
+    <div class="mt-8 w-full max-w-sm space-y-4 text-center">
+        <button onclick="window.location.href='https://m.me/yourpage'" 
+                class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-xl transition-all flex items-center justify-center gap-2 shadow-lg">
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 1 1-7.6-11.7 8.38 8.38 0 0 1 3.8.9L21 3z"></path></svg>
+            အကူအညီရယူရန်
+        </button>
+    </div>
+
+    <!-- Modal Results -->
+    <div id="overlay" class="overlay"></div>
+    <div id="resultPopup" class="result-popup">
+        <h2 class="text-gray-500 text-lg font-bold">ဂုဏ်ယူပါတယ်!</h2>
+        <div id="prizeName" class="text-4xl font-black text-red-600 my-4"></div>
+        <p class="text-gray-400 text-sm mb-4">ရလဒ်အား screenshot ရိုက်သိမ်းထားပါ</p>
+        <button onclick="closePopup()" class="w-full bg-gray-900 text-white font-bold py-3 rounded-xl hover:bg-black transition-colors">ပြန်စမည်</button>
+    </div>
+
+    <script>
+        /**
+         * CONFIGURATION
+         * သင့်ရဲ့ Google Apps Script Web App URL ကို ဒီနေရာမှာ ထည့်ပါ
+         */
+        const GOOGLE_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbylb9te9grgfw2pAjgbvAGJyngyQ-oh_GtYNFa7o3OCT54VnQZHsy1pcyVWG9E8_Q7ikg/exec"; 
+
+        const canvas = document.getElementById('wheelCanvas');
+        const ctx = canvas.getContext('2d');
+        const spinBtn = document.getElementById('spinBtn');
+        const resultPopup = document.getElementById('resultPopup');
+        const overlay = document.getElementById('overlay');
+        const prizeName = document.getElementById('prizeName');
+        const wheelWrapper = document.getElementById('wheelWrapper');
+        const codeError = document.getElementById('codeError');
+        const couponInput = document.getElementById('couponCode');
+        const verifyBtn = document.getElementById('verifyBtn');
+        const btnText = document.getElementById('btnText');
+
+        let currentActiveCode = "";
+        let isSpinning = false;
+
+        // ဆုမဲများစာရင်း (Weights total = 100)
+        const prizes = [
+            { name: "ဗလာ", color: "#6b7280", weight: 50 },
+            { name: "၁၀၀", color: "#ef4444", weight: 15 },
+            { name: "၅၀၀", color: "#22c55e", weight: 12 },
+            { name: "၁၀၀၀", color: "#3b82f6", weight: 10 },
+            { name: "၃၀၀၀", color: "#a855f7", weight: 11 },
+            { name: "၅၀၀၀", color: "#eab308", weight: 1 },
+            { name: "၁၀၀၀၀", color: "#ec4899", weight: 1 },
+            { name: "ဆိုင်ကယ်", color: "#9ca3af", weight: 0 },
+            { name: "ကား", color: "#fbbf24", weight: 0 },
+            { name: "ဖုန်း", color: "#6366f1", weight: 0 }
+        ];
+
+        let startAngle = 0;
+        const totalPrizes = prizes.length;
+        const arc = (2 * Math.PI) / totalPrizes;
+
+        function drawWheel() {
+            ctx.clearRect(0,0,500,500);
+            for (let i = 0; i < totalPrizes; i++) {
+                const angle = startAngle + i * arc;
+                
+                // Draw slice
+                ctx.fillStyle = prizes[i].color;
+                ctx.beginPath();
+                ctx.moveTo(250, 250);
+                ctx.arc(250, 250, 240, angle, angle + arc, false);
+                ctx.fill();
+                ctx.strokeStyle = "rgba(255,255,255,0.4)";
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                // Draw text
+                ctx.save();
+                ctx.fillStyle = "white";
+                ctx.translate(250 + Math.cos(angle + arc/2) * 170, 250 + Math.sin(angle + arc/2) * 170);
+                ctx.rotate(angle + arc/2 + Math.PI/2);
+                ctx.font = 'bold 18px Pyidaungsu';
+                ctx.textAlign = "center";
+                ctx.shadowBlur = 4;
+                ctx.shadowColor = "rgba(0,0,0,0.8)";
+                ctx.fillText(prizes[i].name, 0, 0);
+                ctx.restore();
+            }
+        }
+
+        async function verifyCodeFromSheet() {
+            const code = couponInput.value.trim().toUpperCase();
+            if (!code) return showError("Code ရိုက်ထည့်ပါ");
+
+            setLoading(true);
+
+            if (!GOOGLE_SCRIPT_URL) {
+                // Testing fallback if no URL provided
+                console.warn("Google Script URL is missing. Using local test mode.");
+                setTimeout(() => {
+                    if (code === "TEST") {
+                        activateWheel(code);
+                    } else {
+                        showError("မမှန်ကန်သော Code ဖြစ်နေပါသည် (Test mode: Use 'TEST')");
+                    }
+                    setLoading(false);
+                }, 1000);
+                return;
+            }
+
+            try {
+                const response = await fetch(`${GOOGLE_SCRIPT_URL}?action=verify&code=${code}`);
+                const data = await response.json();
+
+                if (data.status === 'valid') {
+                    activateWheel(code);
+                } else {
+                    showError(data.message || "အသုံးပြု၍မရသော Code ဖြစ်ပါသည်");
+                }
+            } catch (error) {
+                showError("ချိတ်ဆက်မှု မအောင်မြင်ပါ။ နောက်မှ ပြန်ကြိုးစားပါ။");
+            } finally {
+                setLoading(false);
+            }
+        }
+
+        function activateWheel(code) {
+            currentActiveCode = code;
+            codeError.classList.add('hidden');
+            document.getElementById('codeSection').classList.add('hidden');
+            wheelWrapper.classList.add('wheel-active');
+            confetti({ particleCount: 50, spread: 60, origin: { y: 0.8 } });
+        }
+
+        function spin() {
+            if (isSpinning || !currentActiveCode) return;
+            isSpinning = true;
+
+            // 1. Logic-based winning selection
+            const totalWeight = prizes.reduce((sum, p) => sum + p.weight, 0);
+            let randomNum = Math.random() * totalWeight;
+            let winningIndex = 0;
+
+            for (let i = 0; i < totalPrizes; i++) {
+                if (randomNum < prizes[i].weight) {
+                    winningIndex = i;
+                    break;
+                }
+                randomNum -= prizes[i].weight;
+            }
+
+            // 2. Exact Visual Alignment Calculation
+            // Total slices = 10. Each slice = 36 deg.
+            // Pointer is at 12 o'clock (270 deg in canvas space).
+            // To stop 'winningIndex' at 12 o'clock:
+            const sliceDeg = 360 / totalPrizes;
+            const extraSpins = (Math.floor(Math.random() * 4) + 6) * 360; // 6-10 full spins
+            
+            // Formula: The angle that puts the slice at the top pointer
+            // (270 is the top point offset, winningIndex * sliceDeg is the slice position)
+            const stopAngle = 270 - (winningIndex * sliceDeg) - (sliceDeg / 2);
+            const finalRotation = extraSpins + stopAngle;
+
+            canvas.style.transform = `rotate(${finalRotation}deg)`;
+
+            setTimeout(() => {
+                showResult(prizes[winningIndex].name);
+                isSpinning = false;
+            }, 6000);
+        }
+
+        function showResult(prize) {
+            const isCash = !isNaN(prize);
+            prizeName.innerText = prize + (isCash ? " ကျပ်" : "");
+            overlay.style.display = 'block';
+            resultPopup.style.display = 'block';
+            
+            confetti({
+                particleCount: 200,
+                spread: 90,
+                origin: { y: 0.6 },
+                colors: ['#ffd700', '#ffffff', '#ff0000']
+            });
+
+            saveResultToSheet(prize, currentActiveCode);
+        }
+
+        async function saveResultToSheet(prize, code) {
+            if (!GOOGLE_SCRIPT_URL) return;
+            try {
+                await fetch(GOOGLE_SCRIPT_URL, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    body: JSON.stringify({ action: 'save', prize, code, timestamp: new Date().toLocaleString() })
+                });
+            } catch (e) { console.error(e); }
+        }
+
+        function closePopup() {
+            location.reload(); 
+        }
+
+        function showError(msg) {
+            codeError.innerText = msg;
+            codeError.classList.remove('hidden');
+        }
+
+        function setLoading(loading) {
+            if (loading) {
+                btnText.innerHTML = `<span class="loading-spinner"></span> စစ်ဆေးနေသည်...`;
+                verifyBtn.disabled = true;
+            } else {
+                btnText.innerText = "Code စစ်မည်";
+                verifyBtn.disabled = false;
+            }
+        }
+
+        spinBtn.addEventListener('click', spin);
+        drawWheel();
+    </script>
+</body>
+</html>
